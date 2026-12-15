@@ -1313,50 +1313,70 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
             return Number(prodRef?.precio1) || 0;
         };
 
+        const buscarProductoOriginal = (it) => {
+            const catUpper = String(it.categoria || '').toUpperCase();
+            const listasPosibles = [
+                dataset[it.categoria],
+                dataset[catUpper],
+                ...Object.values(dataset || {})
+            ].filter(Array.isArray);
+
+            for (const lista of listasPosibles) {
+                const encontrado = lista.find(p => String(p.codigo).trim() === String(it.codigo).trim());
+                if (encontrado) return encontrado;
+            }
+            return null;
+        };
+
         const esProductoPromo = (it) => {
-            const cat = String(it.categoria || '').toUpperCase();
-            const desc = String(it.descripcion || '').toUpperCase();
-            const cod = String(it.codigo || '').toUpperCase();
+            const prodOrig = buscarProductoOriginal(it);
+            const cat = String(it.categoria || prodOrig?.categoria || '').toUpperCase();
+            const desc = String(it.descripcion || prodOrig?.descripcion || '').toUpperCase();
+            const cod = String(it.codigo || prodOrig?.codigo || '').trim().toUpperCase();
+
+            const codigosPromoConocidos = ['TCL-55T61C'];
+
             return (
+                codigosPromoConocidos.includes(cod) ||
                 cat.includes('PROMO') ||
-                /\bPROMO\b/.test(desc) ||
-                /\bPROMO\b/.test(cod)
+                desc.includes('PROMO') ||
+                cod.includes('PROMO') ||
+                Boolean(
+                    it.esPromo ||
+                    it.promo ||
+                    prodOrig?.esPromo ||
+                    prodOrig?.promo ||
+                    prodOrig?.es_promo
+                )
             );
         };
 
-        const formatearDescripcionPdf = (it) => {
-            const base = String(it.descripcion || '');
-            return esProductoPromo(it) ? `${base}\nPromo` : base;
-        };
-
-        const aplicarEstiloPromoEnCelda = (data) => {
-            if (data.section !== 'body' || data.column.index !== 1) return;
-            const raw = String(data.cell.raw || '');
-            if (!raw.endsWith('\nPromo')) return;
-
-            const textoPrincipal = raw.slice(0, -'\nPromo'.length);
-            data.cell.text = [textoPrincipal];
-
-            const originalDidDrawCell = data.table.options.didDrawCell;
-            if (typeof originalDidDrawCell === 'function') {
-                originalDidDrawCell(data);
-            }
-
-            const paddingLeft = data.cell.padding('left');
-            const paddingTop = data.cell.padding('top');
-            const lineHeight = data.cell.styles.fontSize * (doc.getLineHeightFactor ? doc.getLineHeightFactor() : 1.15) * 0.352778;
-            const xPromo = data.cell.x + paddingLeft;
-            const yPromo = data.cell.y + paddingTop + lineHeight * 1.85;
-
-            doc.save();
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(7.5);
-            doc.setTextColor(228, 0, 43);
-            doc.text('Promo', xPromo, yPromo);
-            doc.restore();
-        };
-
         const formatearMoneda = (valor) => `$${Number(valor || 0).toFixed(2)}`;
+
+        const construirFilasConPromo = (listaItems, acumuladorSubtotal) => {
+            let subtotalSeccion = 0;
+            const registros = listaItems.map(it => {
+                const precio = obtenerPrecioItem(it);
+                const subtotal = precio * it.cantidad;
+                subtotalSeccion += subtotal;
+                const esPromo = esProductoPromo(it);
+                return {
+                    esPromo,
+                    fila: [
+                        String(it.codigo),
+                        String(it.descripcion),
+                        `${it.cantBulto} Unid.`,
+                        formatearCantidadPdf(it),
+                        formatearMoneda(precio),
+                        formatearMoneda(subtotal)
+                    ]
+                };
+            });
+            if (typeof acumuladorSubtotal === 'function') {
+                acumuladorSubtotal(subtotalSeccion);
+            }
+            return registros;
+        };
 
         doc.setFillColor(colorAcentoRgb[0], colorAcentoRgb[1], colorAcentoRgb[2]);
         doc.rect(14, 14, 188, 2, 'F');
@@ -1407,25 +1427,15 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
             doc.text(`PRODUCTOS SELECCIONADOS (${itemsRegulares.length})`, 17, cursorY + 4.8);
             cursorY += 8;
 
-            const filasRegulares = itemsRegulares.map(it => {
-                const precio = obtenerPrecioItem(it);
-                const subtotal = precio * it.cantidad;
-                montoRegulares += subtotal;
-                return [
-                    String(it.codigo),
-                    formatearDescripcionPdf(it),
-                    `${it.cantBulto} Unid.`,
-                    formatearCantidadPdf(it),
-                    formatearMoneda(precio),
-                    formatearMoneda(subtotal)
-                ];
+            const registrosRegulares = construirFilasConPromo(itemsRegulares, (sub) => {
+                montoRegulares = sub;
             });
 
             doc.autoTable({
                 startY: cursorY,
                 margin: { left: 14, right: 14 },
                 head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO', 'SUBTOTAL']],
-                body: filasRegulares,
+                body: registrosRegulares.map(r => r.fila),
                 theme: 'grid',
                 headStyles: {
                     fillColor: esSalcar ? [30, 41, 59] : [37, 37, 37],
@@ -1447,8 +1457,24 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
                     4: { cellWidth: 24, halign: 'right' },
                     5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 },
+                didParseCell: (data) => {
+                    const reg = registrosRegulares[data.row.index];
+                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
+                        data.cell.styles.cellPadding = { top: 2.2, right: 2, bottom: 5.2, left: 2.3 };
+                    }
+                },
                 didDrawCell: (data) => {
-                    aplicarEstiloPromoEnCelda(data);
+                    const reg = registrosRegulares[data.row.index];
+                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
+                        const x = data.cell.x + 2.3;
+                        const y = data.cell.y + data.cell.height - 1.8;
+                        doc.save();
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(7.5);
+                        doc.setTextColor(228, 0, 43);
+                        doc.text('Promo', x, y);
+                        doc.restore();
+                    }
                 }
             });
 
@@ -1472,25 +1498,15 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
             doc.text(`LÍNEA EXCLUSIVA - CLIENTE SAN (${itemsSan.length})`, 17, cursorY + 5);
             cursorY += 8.5;
 
-            const filasSan = itemsSan.map(it => {
-                const precio = obtenerPrecioItem(it);
-                const subtotal = precio * it.cantidad;
-                montoSan += subtotal;
-                return [
-                    String(it.codigo),
-                    formatearDescripcionPdf(it),
-                    `${it.cantBulto} Unid.`,
-                    formatearCantidadPdf(it),
-                    formatearMoneda(precio),
-                    formatearMoneda(subtotal)
-                ];
+            const registrosSan = construirFilasConPromo(itemsSan, (sub) => {
+                montoSan = sub;
             });
 
             doc.autoTable({
                 startY: cursorY,
                 margin: { left: 14, right: 14 },
                 head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO', 'SUBTOTAL']],
-                body: filasSan,
+                body: registrosSan.map(r => r.fila),
                 theme: 'grid',
                 headStyles: {
                     fillColor: [180, 83, 9],
@@ -1512,8 +1528,24 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
                     4: { cellWidth: 24, halign: 'right' },
                     5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 },
+                didParseCell: (data) => {
+                    const reg = registrosSan[data.row.index];
+                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
+                        data.cell.styles.cellPadding = { top: 2.2, right: 2, bottom: 5.2, left: 2.3 };
+                    }
+                },
                 didDrawCell: (data) => {
-                    aplicarEstiloPromoEnCelda(data);
+                    const reg = registrosSan[data.row.index];
+                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
+                        const x = data.cell.x + 2.3;
+                        const y = data.cell.y + data.cell.height - 1.8;
+                        doc.save();
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(7.5);
+                        doc.setTextColor(228, 0, 43);
+                        doc.text('Promo', x, y);
+                        doc.restore();
+                    }
                 }
             });
 
