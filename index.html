@@ -1398,7 +1398,7 @@ function construirArchivoPdfPedido(nombreTienda) {
                     2: { cellWidth: 20, halign: 'center' },
                     3: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
                     4: { cellWidth: 24, halign: 'right' },
-                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
+                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 }
             });
 
@@ -1406,25 +1406,21 @@ function construirArchivoPdfPedido(nombreTienda) {
         }
 
         if (itemsSan.length > 0) {
-            if (cursorY > 230) {
+            if (cursorY > 235) {
                 doc.addPage();
                 cursorY = 18;
             }
 
             doc.setFillColor(255, 248, 225);
-            doc.rect(14, cursorY, 188, 12, 'F');
+            doc.rect(14, cursorY, 188, 7.5, 'F');
             doc.setDrawColor(217, 119, 6);
-            doc.rect(14, cursorY, 188, 12, 'S');
+            doc.rect(14, cursorY, 188, 7.5, 'S');
 
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(9.5);
             doc.setTextColor(120, 53, 15);
-            doc.text(`LÍNEA EXCLUSIVA — CLIENTES SAN (${itemsSan.length})`, 17, cursorY + 4.8);
-
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8);
-            doc.text('Alianza exclusiva para Clientes SAN activos: si aún no eres cliente SAN, solicita tu activación con tu vendedor.', 17, cursorY + 9.8);
-            cursorY += 13;
+            doc.text(`LÍNEA EXCLUSIVA - CLIENTE SAN (${itemsSan.length})`, 17, cursorY + 5);
+            cursorY += 8.5;
 
             const filasSan = itemsSan.map(it => {
                 const precio = obtenerPrecioItem(it);
@@ -1464,7 +1460,7 @@ function construirArchivoPdfPedido(nombreTienda) {
                     2: { cellWidth: 20, halign: 'center' },
                     3: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
                     4: { cellWidth: 24, halign: 'right' },
-                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
+                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 }
             });
 
@@ -1493,7 +1489,7 @@ function construirArchivoPdfPedido(nombreTienda) {
         if (itemsSan.length > 0 && itemsRegulares.length > 0) {
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8.5);
-            doc.setTextColor(70, 70, 70);
+            doc.setTextColor(21, 128, 61);
             doc.text(
                 `Subtotal Regular: ${formatearMoneda(montoRegulares)}   |   Subtotal SAN: ${formatearMoneda(montoSan)}`,
                 199,
