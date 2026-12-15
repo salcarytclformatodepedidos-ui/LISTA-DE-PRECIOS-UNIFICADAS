@@ -1360,10 +1360,11 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
                 const subtotal = precio * it.cantidad;
                 subtotalSeccion += subtotal;
                 const esPromo = esProductoPromo(it);
+                const codigoTexto = esPromo ? `${String(it.codigo)}\n ` : String(it.codigo);
                 return {
                     esPromo,
                     fila: [
-                        String(it.codigo),
+                        codigoTexto,
                         String(it.descripcion),
                         `${it.cantBulto} Unid.`,
                         formatearCantidadPdf(it),
@@ -1376,6 +1377,22 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
                 acumuladorSubtotal(subtotalSeccion);
             }
             return registros;
+        };
+
+        const dibujarPromoBajoCodigo = (data, registros) => {
+            if (data.section !== 'body' || data.column.index !== 0) return;
+            const reg = registros[data.row.index];
+            if (!reg || !reg.esPromo) return;
+
+            const x = data.cell.x + 2.3;
+            const y = data.cell.y + data.cell.height - 2.0;
+
+            doc.save();
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7.5);
+            doc.setTextColor(228, 0, 43);
+            doc.text('Promo', x, y);
+            doc.restore();
         };
 
         doc.setFillColor(colorAcentoRgb[0], colorAcentoRgb[1], colorAcentoRgb[2]);
@@ -1457,24 +1474,8 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
                     4: { cellWidth: 24, halign: 'right' },
                     5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 },
-                didParseCell: (data) => {
-                    const reg = registrosRegulares[data.row.index];
-                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
-                        data.cell.styles.cellPadding = { top: 2.2, right: 2, bottom: 5.2, left: 2.3 };
-                    }
-                },
                 didDrawCell: (data) => {
-                    const reg = registrosRegulares[data.row.index];
-                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
-                        const x = data.cell.x + 2.3;
-                        const y = data.cell.y + data.cell.height - 1.8;
-                        doc.save();
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(7.5);
-                        doc.setTextColor(228, 0, 43);
-                        doc.text('Promo', x, y);
-                        doc.restore();
-                    }
+                    dibujarPromoBajoCodigo(data, registrosRegulares);
                 }
             });
 
@@ -1528,24 +1529,8 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
                     4: { cellWidth: 24, halign: 'right' },
                     5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 },
-                didParseCell: (data) => {
-                    const reg = registrosSan[data.row.index];
-                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
-                        data.cell.styles.cellPadding = { top: 2.2, right: 2, bottom: 5.2, left: 2.3 };
-                    }
-                },
                 didDrawCell: (data) => {
-                    const reg = registrosSan[data.row.index];
-                    if (data.section === 'body' && data.column.index === 0 && reg?.esPromo) {
-                        const x = data.cell.x + 2.3;
-                        const y = data.cell.y + data.cell.height - 1.8;
-                        doc.save();
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(7.5);
-                        doc.setTextColor(228, 0, 43);
-                        doc.text('Promo', x, y);
-                        doc.restore();
-                    }
+                    dibujarPromoBajoCodigo(data, registrosSan);
                 }
             });
 
