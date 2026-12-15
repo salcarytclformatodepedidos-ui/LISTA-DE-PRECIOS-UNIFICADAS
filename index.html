@@ -1284,8 +1284,8 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
         return String(item.cantidad);
     }
 
-    // --- CONSTRUYE EL PDF REAL CON jsPDF + AutoTable (SIN window.print) ---
-function construirArchivoPdfPedido(nombreTienda) {
+// --- CONSTRUYE EL PDF REAL CON jsPDF + AutoTable ---
+    function construirArchivoPdfPedido(nombreTienda) {
         if (!window.jspdf || !window.jspdf.jsPDF) {
             throw new Error("No se pudo cargar la librería jsPDF. Verifica tu conexión a internet.");
         }
@@ -1498,12 +1498,12 @@ function construirArchivoPdfPedido(nombreTienda) {
             );
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(11);
-            doc.setTextColor(228, 0, 43);
+            doc.setTextColor(17, 17, 17);
             doc.text(`TOTAL: ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 18, { align: 'right' });
         } else {
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(11);
-            doc.setTextColor(228, 0, 43);
+            doc.setTextColor(17, 17, 17);
             doc.text(`TOTAL: ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 11.8, { align: 'right' });
         }
 
