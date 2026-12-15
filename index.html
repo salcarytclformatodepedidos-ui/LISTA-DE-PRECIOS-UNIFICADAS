@@ -1300,7 +1300,7 @@ function construirArchivoPdfPedido(nombreTienda) {
         const fechaHoy       = new Date().toLocaleDateString('es-VE');
         const vigenciaTexto  = document.getElementById('fechaVigenciaText')?.textContent || '';
 
-        const obtenerPrecioListaItem = (it) => {
+        const obtenerPrecioItem = (it) => {
             if (typeof it.precioLista === 'number' && !Number.isNaN(it.precioLista)) {
                 return it.precioLista;
             }
@@ -1322,7 +1322,7 @@ function construirArchivoPdfPedido(nombreTienda) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(9.5);
         doc.setTextColor(90, 90, 90);
-        doc.text('SOLICITUD DE PEDIDO DEL CLIENTE (PRECIOS LISTA)', 14, 28.5);
+        doc.text('SOLICITUD DE PEDIDO DEL CLIENTE', 14, 28.5);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
@@ -1361,15 +1361,15 @@ function construirArchivoPdfPedido(nombreTienda) {
             cursorY += 8;
 
             const filasRegulares = itemsRegulares.map(it => {
-                const pLista = obtenerPrecioListaItem(it);
-                const subtotal = pLista * it.cantidad;
+                const precio = obtenerPrecioItem(it);
+                const subtotal = precio * it.cantidad;
                 montoRegulares += subtotal;
                 return [
                     String(it.codigo),
                     String(it.descripcion),
                     `${it.cantBulto} Unid.`,
                     formatearCantidadPdf(it),
-                    formatearMoneda(pLista),
+                    formatearMoneda(precio),
                     formatearMoneda(subtotal)
                 ];
             });
@@ -1377,7 +1377,7 @@ function construirArchivoPdfPedido(nombreTienda) {
             doc.autoTable({
                 startY: cursorY,
                 margin: { left: 14, right: 14 },
-                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO LISTA', 'SUBTOTAL']],
+                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO', 'SUBTOTAL']],
                 body: filasRegulares,
                 theme: 'grid',
                 headStyles: {
@@ -1427,15 +1427,15 @@ function construirArchivoPdfPedido(nombreTienda) {
             cursorY += 13;
 
             const filasSan = itemsSan.map(it => {
-                const pLista = obtenerPrecioListaItem(it);
-                const subtotal = pLista * it.cantidad;
+                const precio = obtenerPrecioItem(it);
+                const subtotal = precio * it.cantidad;
                 montoSan += subtotal;
                 return [
                     String(it.codigo),
                     String(it.descripcion),
                     `${it.cantBulto} Unid.`,
                     formatearCantidadPdf(it),
-                    formatearMoneda(pLista),
+                    formatearMoneda(precio),
                     formatearMoneda(subtotal)
                 ];
             });
@@ -1443,7 +1443,7 @@ function construirArchivoPdfPedido(nombreTienda) {
             doc.autoTable({
                 startY: cursorY,
                 margin: { left: 14, right: 14 },
-                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO LISTA', 'SUBTOTAL']],
+                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO', 'SUBTOTAL']],
                 body: filasSan,
                 theme: 'grid',
                 headStyles: {
@@ -1503,12 +1503,12 @@ function construirArchivoPdfPedido(nombreTienda) {
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(11);
             doc.setTextColor(228, 0, 43);
-            doc.text(`TOTAL PEDIDO (PRECIO LISTA): ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 18, { align: 'right' });
+            doc.text(`TOTAL: ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 18, { align: 'right' });
         } else {
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(11);
             doc.setTextColor(228, 0, 43);
-            doc.text(`TOTAL PEDIDO (PRECIO LISTA): ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 11.8, { align: 'right' });
+            doc.text(`TOTAL: ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 11.8, { align: 'right' });
         }
 
         const tiendaLimpia = nombreTienda.replace(/[\\/:*?"<>|]/g, '-').trim();
