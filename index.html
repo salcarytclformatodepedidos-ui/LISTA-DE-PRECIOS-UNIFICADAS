@@ -1133,7 +1133,7 @@
         }
     }
 
-    function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
+function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
         const catUpper = String(categoria).toUpperCase();
         const clave = obtenerClaveProducto(catUpper, codigo);
         const lista = dataset[categoria] || dataset[catUpper] || [];
@@ -1175,7 +1175,8 @@
                 cantBulto: bulto,
                 cantidad: qty,
                 porBulto: porBulto,
-                numBultos: numBultos
+                numBultos: numBultos,
+                precioLista: Number(prod.precio1) || 0
             };
         }
 
@@ -1284,7 +1285,7 @@
     }
 
     // --- CONSTRUYE EL PDF REAL CON jsPDF + AutoTable (SIN window.print) ---
-    function construirArchivoPdfPedido(nombreTienda) {
+function construirArchivoPdfPedido(nombreTienda) {
         if (!window.jspdf || !window.jspdf.jsPDF) {
             throw new Error("No se pudo cargar la librería jsPDF. Verifica tu conexión a internet.");
         }
@@ -1299,6 +1300,17 @@
         const fechaHoy       = new Date().toLocaleDateString('es-VE');
         const vigenciaTexto  = document.getElementById('fechaVigenciaText')?.textContent || '';
 
+        const obtenerPrecioListaItem = (it) => {
+            if (typeof it.precioLista === 'number' && !Number.isNaN(it.precioLista)) {
+                return it.precioLista;
+            }
+            const listaCat = dataset[it.categoria] || [];
+            const prodRef = listaCat.find(p => String(p.codigo) === String(it.codigo));
+            return Number(prodRef?.precio1) || 0;
+        };
+
+        const formatearMoneda = (valor) => `$${Number(valor || 0).toFixed(2)}`;
+
         doc.setFillColor(228, 0, 43);
         doc.rect(14, 14, 188, 2, 'F');
 
@@ -1310,7 +1322,7 @@
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(9.5);
         doc.setTextColor(90, 90, 90);
-        doc.text('SOLICITUD DE PEDIDO DEL CLIENTE', 14, 28.5);
+        doc.text('SOLICITUD DE PEDIDO DEL CLIENTE (PRECIOS LISTA)', 14, 28.5);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
@@ -1331,6 +1343,8 @@
         }
 
         let cursorY = 43;
+        let montoRegulares = 0;
+        let montoSan = 0;
 
         if (itemsRegulares.length > 0) {
             if (marcaActiva === 'SALCAR') {
@@ -1346,34 +1360,45 @@
             doc.text(`PRODUCTOS SELECCIONADOS (${itemsRegulares.length})`, 17, cursorY + 4.8);
             cursorY += 8;
 
-            doc.autoTable({
-                startY: cursorY,
-                margin: { left: 14, right: 14 },
-                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD ELEGIDA']],
-                body: itemsRegulares.map(it => [
+            const filasRegulares = itemsRegulares.map(it => {
+                const pLista = obtenerPrecioListaItem(it);
+                const subtotal = pLista * it.cantidad;
+                montoRegulares += subtotal;
+                return [
                     String(it.codigo),
                     String(it.descripcion),
                     `${it.cantBulto} Unid.`,
-                    formatearCantidadPdf(it)
-                ]),
+                    formatearCantidadPdf(it),
+                    formatearMoneda(pLista),
+                    formatearMoneda(subtotal)
+                ];
+            });
+
+            doc.autoTable({
+                startY: cursorY,
+                margin: { left: 14, right: 14 },
+                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO LISTA', 'SUBTOTAL']],
+                body: filasRegulares,
                 theme: 'grid',
                 headStyles: {
                     fillColor: marcaActiva === 'SALCAR' ? [30, 41, 59] : [37, 37, 37],
                     textColor: [255, 255, 255],
                     fontStyle: 'bold',
-                    fontSize: 8.5,
+                    fontSize: 8,
                     halign: 'left'
                 },
                 bodyStyles: {
-                    fontSize: 8.5,
+                    fontSize: 8,
                     textColor: [25, 25, 25],
-                    cellPadding: 2.5
+                    cellPadding: 2.3
                 },
                 columnStyles: {
-                    0: { cellWidth: 32, fontStyle: 'bold' },
+                    0: { cellWidth: 26, fontStyle: 'bold' },
                     1: { cellWidth: 'auto' },
-                    2: { cellWidth: 25, halign: 'center' },
-                    3: { cellWidth: 42, halign: 'center', fontStyle: 'bold' }
+                    2: { cellWidth: 20, halign: 'center' },
+                    3: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
+                    4: { cellWidth: 24, halign: 'right' },
+                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
                 }
             });
 
@@ -1381,7 +1406,7 @@
         }
 
         if (itemsSan.length > 0) {
-            if (cursorY > 235) {
+            if (cursorY > 230) {
                 doc.addPage();
                 cursorY = 18;
             }
@@ -1401,34 +1426,45 @@
             doc.text('Alianza exclusiva para Clientes SAN activos: si aún no eres cliente SAN, solicita tu activación con tu vendedor.', 17, cursorY + 9.8);
             cursorY += 13;
 
-            doc.autoTable({
-                startY: cursorY,
-                margin: { left: 14, right: 14 },
-                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD ELEGIDA']],
-                body: itemsSan.map(it => [
+            const filasSan = itemsSan.map(it => {
+                const pLista = obtenerPrecioListaItem(it);
+                const subtotal = pLista * it.cantidad;
+                montoSan += subtotal;
+                return [
                     String(it.codigo),
                     String(it.descripcion),
                     `${it.cantBulto} Unid.`,
-                    formatearCantidadPdf(it)
-                ]),
+                    formatearCantidadPdf(it),
+                    formatearMoneda(pLista),
+                    formatearMoneda(subtotal)
+                ];
+            });
+
+            doc.autoTable({
+                startY: cursorY,
+                margin: { left: 14, right: 14 },
+                head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO LISTA', 'SUBTOTAL']],
+                body: filasSan,
                 theme: 'grid',
                 headStyles: {
                     fillColor: [180, 83, 9],
                     textColor: [255, 255, 255],
                     fontStyle: 'bold',
-                    fontSize: 8.5
+                    fontSize: 8
                 },
                 bodyStyles: {
                     fillColor: [255, 253, 245],
-                    fontSize: 8.5,
+                    fontSize: 8,
                     textColor: [25, 25, 25],
-                    cellPadding: 2.5
+                    cellPadding: 2.3
                 },
                 columnStyles: {
-                    0: { cellWidth: 32, fontStyle: 'bold' },
+                    0: { cellWidth: 26, fontStyle: 'bold' },
                     1: { cellWidth: 'auto' },
-                    2: { cellWidth: 25, halign: 'center' },
-                    3: { cellWidth: 42, halign: 'center', fontStyle: 'bold' }
+                    2: { cellWidth: 20, halign: 'center' },
+                    3: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
+                    4: { cellWidth: 24, halign: 'right' },
+                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
                 }
             });
 
@@ -1436,18 +1472,44 @@
         }
 
         const totalUnidades = items.reduce((acc, it) => acc + it.cantidad, 0);
-        if (cursorY > 255) {
+        const montoTotalGeneral = montoRegulares + montoSan;
+        const altoBloqueTotal = itemsSan.length > 0 && itemsRegulares.length > 0 ? 22 : 15;
+
+        if (cursorY + altoBloqueTotal > 265) {
             doc.addPage();
             cursorY = 18;
         }
 
         doc.setFillColor(244, 244, 245);
-        doc.rect(14, cursorY, 188, 9, 'F');
+        doc.setDrawColor(210, 210, 215);
+        doc.rect(14, cursorY, 188, altoBloqueTotal, 'FD');
+
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
-        doc.setTextColor(20, 20, 20);
-        doc.text(`Tienda: ${nombreTienda}`, 17, cursorY + 6);
-        doc.text(`Líneas: ${items.length}   |   Total Unidades: ${totalUnidades}`, 199, cursorY + 6, { align: 'right' });
+        doc.setTextColor(30, 30, 30);
+        doc.text(`Tienda: ${nombreTienda}`, 17, cursorY + 5.5);
+        doc.text(`Líneas: ${items.length}   |   Total Unidades: ${totalUnidades}`, 199, cursorY + 5.5, { align: 'right' });
+
+        if (itemsSan.length > 0 && itemsRegulares.length > 0) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8.5);
+            doc.setTextColor(70, 70, 70);
+            doc.text(
+                `Subtotal Regular: ${formatearMoneda(montoRegulares)}   |   Subtotal SAN: ${formatearMoneda(montoSan)}`,
+                199,
+                cursorY + 11.5,
+                { align: 'right' }
+            );
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.setTextColor(228, 0, 43);
+            doc.text(`TOTAL PEDIDO (PRECIO LISTA): ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 18, { align: 'right' });
+        } else {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.setTextColor(228, 0, 43);
+            doc.text(`TOTAL PEDIDO (PRECIO LISTA): ${formatearMoneda(montoTotalGeneral)}`, 199, cursorY + 11.8, { align: 'right' });
+        }
 
         const tiendaLimpia = nombreTienda.replace(/[\\/:*?"<>|]/g, '-').trim();
         const fechaLimpia = fechaHoy.replace(/\//g, '-');
