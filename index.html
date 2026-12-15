@@ -1284,7 +1284,8 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
         return String(item.cantidad);
     }
 
-function construirArchivoPdfPedido(nombreTienda) {
+// --- CONSTRUYE EL PDF REAL CON jsPDF + AutoTable ---
+    function construirArchivoPdfPedido(nombreTienda) {
         if (!window.jspdf || !window.jspdf.jsPDF) {
             throw new Error("No se pudo cargar la librería jsPDF. Verifica tu conexión a internet.");
         }
@@ -1299,61 +1300,115 @@ function construirArchivoPdfPedido(nombreTienda) {
         const fechaHoy       = new Date().toLocaleDateString('es-VE');
         const vigenciaTexto  = document.getElementById('fechaVigenciaText')?.textContent || '';
 
+        const esSalcar = marcaActiva === 'SALCAR';
+        const colorAcentoRgb = esSalcar ? [0, 51, 102] : [228, 0, 43];
+
+        const buscarProductoCatalogo = (it) => {
+            const catUpper = String(it.categoria || '').toUpperCase();
+            const listasPosibles = [
+                dataset?.[it.categoria],
+                dataset?.[catUpper],
+                ...Object.values(dataset || {})
+            ].filter(Array.isArray);
+
+            for (const lista of listasPosibles) {
+                const prod = lista.find(p => String(p.codigo || '').trim() === String(it.codigo || '').trim());
+                if (prod) return prod;
+            }
+            return null;
+        };
+
+        const tieneBadgePromoEnDom = (codigo) => {
+            if (!codigo) return false;
+            const filas = document.querySelectorAll('tr');
+            for (const tr of filas) {
+                const textoFila = (tr.textContent || '').toUpperCase();
+                if (textoFila.includes(String(codigo).trim().toUpperCase()) && /\bPROMO\b/.test(textoFila)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
         const obtenerPrecioItem = (it) => {
             if (typeof it.precioLista === 'number' && !Number.isNaN(it.precioLista)) {
                 return it.precioLista;
             }
-            const listaCat = dataset[it.categoria] || [];
-            const prodRef = listaCat.find(p => String(p.codigo) === String(it.codigo));
+            const prodRef = buscarProductoCatalogo(it);
             return Number(prodRef?.precio1) || 0;
         };
 
         const esProductoPromo = (it) => {
-            const cat = String(it.categoria || '').toUpperCase();
-            const desc = String(it.descripcion || '').toUpperCase();
-            const cod = String(it.codigo || '').toUpperCase();
+            const prodRef = buscarProductoCatalogo(it);
+            const cat = String(it.categoria || prodRef?.categoria || '').toUpperCase();
+            const desc = String(it.descripcion || prodRef?.descripcion || '').toUpperCase();
+            const cod = String(it.codigo || prodRef?.codigo || '').trim().toUpperCase();
+
+            const flagPromo = Boolean(
+                it.esPromo ||
+                it.promo ||
+                it.es_promo ||
+                prodRef?.esPromo ||
+                prodRef?.promo ||
+                prodRef?.es_promo ||
+                prodRef?.etiqueta === 'PROMO' ||
+                prodRef?.tipo === 'PROMO'
+            );
+
             return (
+                flagPromo ||
+                cod === 'TCL-55T61C' ||
                 cat.includes('PROMO') ||
                 /\bPROMO\b/.test(desc) ||
-                /\bPROMO\b/.test(cod)
+                /\bPROMO\b/.test(cod) ||
+                tieneBadgePromoEnDom(cod)
             );
         };
 
-        const formatearDescripcionPdf = (it) => {
-            const base = String(it.descripcion || '');
-            return esProductoPromo(it) ? `${base}\nPromo` : base;
+        const formatearMoneda = (valor) => `$${Number(valor || 0).toFixed(2)}`;
+
+        const construirFilasSeccion = (listaItems, onSubtotal) => {
+            let subtotalSeccion = 0;
+            const registros = listaItems.map(it => {
+                const precio = obtenerPrecioItem(it);
+                const subtotal = precio * it.cantidad;
+                subtotalSeccion += subtotal;
+                const promo = esProductoPromo(it);
+                return {
+                    promo,
+                    fila: [
+                        promo ? `${String(it.codigo)}\n ` : String(it.codigo),
+                        String(it.descripcion),
+                        `${it.cantBulto} Unid.`,
+                        formatearCantidadPdf(it),
+                        formatearMoneda(precio),
+                        formatearMoneda(subtotal)
+                    ]
+                };
+            });
+            if (typeof onSubtotal === 'function') {
+                onSubtotal(subtotalSeccion);
+            }
+            return registros;
         };
 
-        const aplicarEstiloPromoEnCelda = (data) => {
-            if (data.section !== 'body' || data.column.index !== 1) return;
-            const raw = String(data.cell.raw || '');
-            if (!raw.endsWith('\nPromo')) return;
+        const dibujarPromoBajoCodigo = (data, registros) => {
+            if (data.section !== 'body' || data.column.index !== 0) return;
+            const reg = registros[data.row.index];
+            if (!reg || !reg.promo) return;
 
-            const textoPrincipal = raw.slice(0, -'\nPromo'.length);
-            data.cell.text = [textoPrincipal];
-
-            const originalDidDrawCell = data.table.options.didDrawCell;
-            if (typeof originalDidDrawCell === 'function') {
-                originalDidDrawCell(data);
-            }
-
-            const paddingLeft = data.cell.padding('left');
-            const paddingTop = data.cell.padding('top');
-            const lineHeight = data.cell.styles.fontSize * (doc.getLineHeightFactor ? doc.getLineHeightFactor() : 1.15) * 0.352778;
-            const xPromo = data.cell.x + paddingLeft;
-            const yPromo = data.cell.y + paddingTop + lineHeight * 1.85;
+            const x = data.cell.x + 2.3;
+            const y = data.cell.y + data.cell.height - 1.8;
 
             doc.save();
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(7.5);
             doc.setTextColor(228, 0, 43);
-            doc.text('Promo', xPromo, yPromo);
+            doc.text('Promo', x, y);
             doc.restore();
         };
 
-        const formatearMoneda = (valor) => `$${Number(valor || 0).toFixed(2)}`;
-
-        doc.setFillColor(228, 0, 43);
+        doc.setFillColor(colorAcentoRgb[0], colorAcentoRgb[1], colorAcentoRgb[2]);
         doc.rect(14, 14, 188, 2, 'F');
 
         doc.setFont('helvetica', 'bold');
@@ -1368,7 +1423,7 @@ function construirArchivoPdfPedido(nombreTienda) {
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
-        if (marcaActiva === 'SALCAR') {
+        if (esSalcar) {
             doc.setTextColor(0, 51, 102);
         } else {
             doc.setTextColor(158, 0, 30);
@@ -1380,7 +1435,7 @@ function construirArchivoPdfPedido(nombreTienda) {
         doc.setTextColor(70, 70, 70);
         doc.text(`Fecha de pedido: ${fechaHoy}`, 202, 23, { align: 'right' });
         if (vigenciaTexto && vigenciaTexto !== 'Cargando vigencia...') {
-            doc.setTextColor(228, 0, 43);
+            doc.setTextColor(colorAcentoRgb[0], colorAcentoRgb[1], colorAcentoRgb[2]);
             doc.text(vigenciaTexto, 202, 28.5, { align: 'right' });
         }
 
@@ -1389,7 +1444,7 @@ function construirArchivoPdfPedido(nombreTienda) {
         let montoSan = 0;
 
         if (itemsRegulares.length > 0) {
-            if (marcaActiva === 'SALCAR') {
+            if (esSalcar) {
                 doc.setFillColor(238, 244, 251);
                 doc.setTextColor(0, 51, 102);
             } else {
@@ -1402,28 +1457,18 @@ function construirArchivoPdfPedido(nombreTienda) {
             doc.text(`PRODUCTOS SELECCIONADOS (${itemsRegulares.length})`, 17, cursorY + 4.8);
             cursorY += 8;
 
-            const filasRegulares = itemsRegulares.map(it => {
-                const precio = obtenerPrecioItem(it);
-                const subtotal = precio * it.cantidad;
-                montoRegulares += subtotal;
-                return [
-                    String(it.codigo),
-                    formatearDescripcionPdf(it),
-                    `${it.cantBulto} Unid.`,
-                    formatearCantidadPdf(it),
-                    formatearMoneda(precio),
-                    formatearMoneda(subtotal)
-                ];
+            const registrosRegulares = construirFilasSeccion(itemsRegulares, (sub) => {
+                montoRegulares = sub;
             });
 
             doc.autoTable({
                 startY: cursorY,
                 margin: { left: 14, right: 14 },
                 head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO', 'SUBTOTAL']],
-                body: filasRegulares,
+                body: registrosRegulares.map(r => r.fila),
                 theme: 'grid',
                 headStyles: {
-                    fillColor: marcaActiva === 'SALCAR' ? [30, 41, 59] : [37, 37, 37],
+                    fillColor: esSalcar ? [30, 41, 59] : [37, 37, 37],
                     textColor: [255, 255, 255],
                     fontStyle: 'bold',
                     fontSize: 8,
@@ -1443,7 +1488,7 @@ function construirArchivoPdfPedido(nombreTienda) {
                     5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 },
                 didDrawCell: (data) => {
-                    aplicarEstiloPromoEnCelda(data);
+                    dibujarPromoBajoCodigo(data, registrosRegulares);
                 }
             });
 
@@ -1467,25 +1512,15 @@ function construirArchivoPdfPedido(nombreTienda) {
             doc.text(`LÍNEA EXCLUSIVA - CLIENTE SAN (${itemsSan.length})`, 17, cursorY + 5);
             cursorY += 8.5;
 
-            const filasSan = itemsSan.map(it => {
-                const precio = obtenerPrecioItem(it);
-                const subtotal = precio * it.cantidad;
-                montoSan += subtotal;
-                return [
-                    String(it.codigo),
-                    formatearDescripcionPdf(it),
-                    `${it.cantBulto} Unid.`,
-                    formatearCantidadPdf(it),
-                    formatearMoneda(precio),
-                    formatearMoneda(subtotal)
-                ];
+            const registrosSan = construirFilasSeccion(itemsSan, (sub) => {
+                montoSan = sub;
             });
 
             doc.autoTable({
                 startY: cursorY,
                 margin: { left: 14, right: 14 },
                 head: [['CÓDIGO', 'DESCRIPCIÓN', 'BULTO', 'CANTIDAD', 'PRECIO', 'SUBTOTAL']],
-                body: filasSan,
+                body: registrosSan.map(r => r.fila),
                 theme: 'grid',
                 headStyles: {
                     fillColor: [180, 83, 9],
@@ -1508,7 +1543,7 @@ function construirArchivoPdfPedido(nombreTienda) {
                     5: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [21, 128, 61] }
                 },
                 didDrawCell: (data) => {
-                    aplicarEstiloPromoEnCelda(data);
+                    dibujarPromoBajoCodigo(data, registrosSan);
                 }
             });
 
