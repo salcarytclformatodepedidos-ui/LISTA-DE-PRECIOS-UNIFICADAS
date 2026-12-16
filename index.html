@@ -1293,7 +1293,6 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
     }
 
 // --- CONSTRUYE EL PDF REAL CON jsPDF + AutoTable ---
-// --- CONSTRUYE EL PDF REAL CON jsPDF + AutoTable ---
     function construirArchivoPdfPedido(nombreTienda) {
         if (!window.jspdf || !window.jspdf.jsPDF) {
             throw new Error("No se pudo cargar la librería jsPDF. Verifica tu conexión a internet.");
@@ -1346,10 +1345,16 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
         const formatearMoneda = (valor) => {
             const num = Number(valor || 0);
             const seguro = Number.isFinite(num) ? num : 0;
-            return `$${seguro.toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            })}`;
+            const partes = seguro.toFixed(2).split('.');
+            const enteroConPuntos = partes[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            const centimos = partes[1];
+            return `$${enteroConPuntos},${centimos}`;
+        };
+
+        const formatearEnteroVe = (valor) => {
+            const num = Math.round(Number(valor || 0));
+            const seguro = Number.isFinite(num) ? num : 0;
+            return String(seguro).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         };
 
         const construirRegistros = (listaItems, setSubtotal) => {
@@ -1552,7 +1557,7 @@ function actualizarCantidadPedido(categoria, codigo, nuevaCantidad) {
         doc.setFontSize(9);
         doc.setTextColor(30, 30, 30);
         doc.text(`Tienda: ${nombreTienda}`, 17, cursorY + 5.5);
-        doc.text(`Líneas: ${items.length}   |   Total Unidades: ${totalUnidades.toLocaleString('en-US')}`, 199, cursorY + 5.5, { align: 'right' });
+        doc.text(`Líneas: ${items.length}   |   Total Unidades: ${formatearEnteroVe(totalUnidades)}`, 199, cursorY + 5.5, { align: 'right' });
 
         if (itemsSan.length > 0 && itemsRegulares.length > 0) {
             doc.setFont('helvetica', 'normal');
